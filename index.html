@@ -6504,7 +6504,7 @@ function exportRTTRecapCSV(){
   var lines=["RECAPITULATIF RTT "+annee,""];
   var hdr=["Salarié",isCutoffYear?"Report au 31/05":"Report initial"];
   for(var m=1;m<=12;m++){hdr.push(MOIS_NOMS[m]+" Acquis");hdr.push(MOIS_NOMS[m]+" Posés");hdr.push(MOIS_NOMS[m]+" Solde");}
-  lines.push(hdr.join("\t"));
+  lines.push(csvLine(hdr));
   sals.forEach(function(sal){
     var reportVal=D.rttReport[sal.id+"|"+annee]||0;
     var row=[(sal.nom?sal.nom+" ":"")+sal.prenom,reportVal];
@@ -6543,9 +6543,9 @@ function exportRTTRecapCSV(){
       solde=solde+acquis-poses;
       row.push(acquis.toFixed(1));row.push(poses.toFixed(1));row.push(solde.toFixed(1));
     }
-    lines.push(row.join("\t"));
+    lines.push(csvLine(row));
   });
-  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/tab-separated-values;charset=utf-8"});
+  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="Recapitulatif_RTT_"+annee+".csv";a.click();
   showToast("📥 Export téléchargé !");
@@ -6851,6 +6851,17 @@ function toggleBilanDetail(chId){
   if(row)row.style.display=row.style.display==="none"?"table-row":"none";
 }
 
+// Export CSV compatible Excel FR : séparateur ";" et virgule décimale
+function csvLine(arr){
+  return arr.map(function(v){
+    if(v===null||v===undefined)return "";
+    v=String(v);
+    if(/^-?\d+\.\d+$/.test(v))return v.replace(".",",");
+    if(/[;"\n]/.test(v))return '"'+v.replace(/"/g,'""')+'"';
+    return v;
+  }).join(";");
+}
+
 function exportBilanCSV(){
   var annee=parseInt((document.getElementById("bilan-annee")||{}).value)||new Date().getFullYear();
   var MOIS_NOMS=["","Janvier","F\u00e9vrier","Mars","Avril","Mai","Juin","Juillet","Ao\u00fbt","Septembre","Octobre","Novembre","D\u00e9cembre"];
@@ -6894,15 +6905,22 @@ function exportBilanCSV(){
   var hdr=["Chantier"];
   for(var m2=1;m2<=12;m2++)hdr.push(MOIS_NOMS[m2]);
   hdr.push("Total ann\u00e9e");
-  lines.push(hdr.join("\t"));
+  lines.push(csvLine(hdr));
   Object.keys(bilan).sort(function(a,b){return bilan[b].totalH-bilan[a].totalH;}).forEach(function(chId){
     var b=bilan[chId];
     var row=[b.nom];
     for(var mm2=1;mm2<=12;mm2++)row.push(b.byMonth[mm2]?b.byMonth[mm2].toFixed(1):"0");
     row.push(b.totalH.toFixed(1));
-    lines.push(row.join("\t"));
+    lines.push(csvLine(row));
   });
-  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/tab-separated-values;charset=utf-8"});
+  var totRow=["TOTAL"],totAll=0;
+  for(var mt=1;mt<=12;mt++){
+    var tm=0;Object.keys(bilan).forEach(function(k){tm+=bilan[k].byMonth[mt]||0;});
+    totAll+=tm;totRow.push(tm.toFixed(1));
+  }
+  totRow.push(totAll.toFixed(1));
+  lines.push(csvLine(totRow));
+  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="Bilan_heures_chantiers_"+annee+".csv";a.click();
   showToast("\uD83D\uDCE5 Export t\u00e9l\u00e9charg\u00e9 !");
@@ -8656,7 +8674,7 @@ function exportPointageXLSX(){
     dates.forEach(function(dt,di){hdr.push("S"+wk+" "+PT_DAYS[di]+" "+dt.getDate()+"/"+(dt.getMonth()+1));});
     hdr.push("Total S"+wk);
   });
-  lines.push(hdr.join("\t"));
+  lines.push(csvLine(hdr));
   sals.forEach(function(sal){
     var nomAff=(sal.nom?sal.nom+" ":"")+sal.prenom;
     PT_ROWS.forEach(function(row){
@@ -8686,7 +8704,7 @@ function exportPointageXLSX(){
         cells.push(wkT);
       });
       line.push(totalMois);cells.forEach(function(c){line.push(c);});
-      lines.push(line.join("\t"));
+      lines.push(csvLine(line));
     });
     // Chantier hours per chantier
     var chMapExp={};
@@ -8708,11 +8726,11 @@ function exportPointageXLSX(){
         var wkH=0;getDatesOfWeek(wk,annee).forEach(function(dt,di){wkH+=ch.data[wk+"|"+di]||0;});chCells.push(wkH);
       });
       chLine.push(chTotal);chCells.forEach(function(c){chLine.push(c);});
-      lines.push(chLine.join("\t"));
+      lines.push(csvLine(chLine));
     });
     lines.push("");
   });
-  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/tab-separated-values;charset=utf-8"});
+  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="Pointages_"+MOIS_NOMS[mois]+"_"+annee+".csv";a.click();
   showToast("\uD83D\uDCE5 Export t\u00e9l\u00e9charg\u00e9 !");
@@ -9068,7 +9086,7 @@ function exportIndemCSV(){
   var hdr=["Salarié"];
   INDEM_ZONES.forEach(function(z){hdr.push("Trajet "+z+" (nb)","Transport "+z+" (nb)","Montant "+z+" (\u20ac)");});
   hdr.push("TOTAL (\u20ac)");
-  lines.push(hdr.join("\t"));
+  lines.push(csvLine(hdr));
   var sals=D.salaries.filter(function(s){return s.prenom&&s.prenom.trim();});
   var weeks=getWeeksOfMonth(mois,annee);
   sals.forEach(function(sal){
@@ -9088,9 +9106,9 @@ function exportIndemCSV(){
       row.push(tn,trn,m.toFixed(2));
     });
     row.push(total.toFixed(2));
-    lines.push(row.join("\t"));
+    lines.push(csvLine(row));
   });
-  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/tab-separated-values;charset=utf-8"});
+  var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);
   a.download="Indemn\u00eet\u00e9s_"+MOIS_NOMS[mois]+"_"+annee+".csv";a.click();
   showToast("\uD83D\uDCE5 Export t\u00e9l\u00e9charg\u00e9 !");
