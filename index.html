@@ -2916,10 +2916,7 @@ function printPointage(forcedFilterId){
         }
         if(row.type==="check"){
           // Panier auto : même logique que RPOINTAGE
-          if(row.id==="panier"&&(v===""||v===undefined)){
-            try{var _absP2=getAbsForSalDay(sal.id,c.dt);
-            if(!_absP2&&shouldAutoPanier(sal.id,c.dt))v="1";}catch(ez){}
-          }
+          if(row.id==="panier"){try{v=ptPanierValue(sal.id,c.dt,v);}catch(ez){}}
           var b=(v===true||v==="1"||v===1);if(b)totalMois++;return b?"✓":"";
         }
         if(row.type==="zone_dd"){if(v)totalMois++;return v||"";}
@@ -7116,9 +7113,7 @@ function RPOINTAGE(){
             totalMois+=parseFloat(storedRttM!==""?storedRttM:defRttM)||0;
           } else if(row.type==="check"){
             var checkVal=ptGet(mois,annee,row.id,sal.id,wk,d);
-            if(row.id==="panier"&&checkVal===""&&shouldAutoPanier(sal.id,getDatesOfWeek(wk,annee)[d])){
-              checkVal="1";
-            }
+            if(row.id==="panier")checkVal=ptPanierValue(sal.id,getDatesOfWeek(wk,annee)[d],checkVal);
             totalMois+=parseFloat(checkVal)||0;
           } else if(row.id==="conduite"){
             var condValM=ptGet(mois,annee,row.id,sal.id,wk,d);
@@ -7207,10 +7202,7 @@ function RPOINTAGE(){
           } else if(row.type==="check"){
             var inM2=(dt.getMonth()+1===mois&&dt.getFullYear()===annee);
             var absTotal=inM2&&isFullAbsDay(sal.id,dt);
-            if(row.id==="panier"&&val===""&&inM2&&!absTotal&&shouldAutoPanier(sal.id,dt)){
-              val="1"; // Panier auto : salarié affecté sur chantier ce jour
-            }
-            if(row.id==="panier"&&absTotal){val="0";} // Absence totale → pas de panier
+            if(row.id==="panier"&&inM2)val=ptPanierValue(sal.id,dt,val); // règle unique (auto, férié, absence)
             var checked=val=="1"&&inM2&&!absTotal;
             wkTotal+=checked?1:0;
             if(inM2){
@@ -8136,8 +8128,7 @@ function buildPtTableHTML(sal,mo,an){
         var val=ptGet(mo,an,row.id,sal.id,wk,di);
         var absT=isFullAbsDay(sal.id,dt);
         if(row.type==="check"){
-          if(val===""&&!absT&&shouldAutoPanier(sal.id,dt))val="1";
-          if(absT)val="0";
+          if(row.id==="panier")val=ptPanierValue(sal.id,dt,val);
           html+="<td>"+(val==="1"?"✓":"")+"</td>";
           total+=val==="1"?1:0;
         } else if(row.type==="zone_dd"){
@@ -8397,6 +8388,17 @@ function shouldAutoPanier(salId,dt){
   if(isFerie(dt))return false; // Jour férié : pas de panier
   var dow=dt.getDay();
   return dow>=1&&dow<=5; // Jours ouvrés uniquement (1=lundi … 5=vendredi)
+}
+
+// Valeur du panier d'un jour ("1"/"0") — règle UNIQUE pour écran, totaux, impression et exports :
+// week-end, férié et absence totale = pas de panier ; sinon valeur saisie, ou auto si rien saisi.
+function ptPanierValue(salId,dt,stored){
+  var dow=dt.getDay();
+  if(dow<1||dow>5)return "0";
+  if(isFerie(dt))return "0";
+  if(isFullAbsDay(salId,dt))return "0";
+  if(stored===""||stored===undefined||stored===null||stored===false)return shouldAutoPanier(salId,dt)?"1":"0";
+  return (stored===true||stored==="1"||stored===1)?"1":"0";
 }
 
 // Returns the absence object for salarié on a given day, or null
@@ -8662,7 +8664,10 @@ function exportPointageXLSX(){
           else if(row.type==="zone_dd") v=ptGet(mois,annee,row.id,sal.id,wk,di)||"";
           else if(row.type==="check"){
             var rawCheck=ptGet(mois,annee,row.id,sal.id,wk,di);
-            if(row.id==="panier"&&rawCheck===""&&shouldAutoPanier(sal.id,dt)){rawCheck="1";}
+            if(row.id==="panier"){
+              var inMx=(dt.getMonth()+1===mois&&dt.getFullYear()===annee);
+              rawCheck=inMx?ptPanierValue(sal.id,dt,rawCheck):"0";
+            }
             v=rawCheck=="1"?"1":"0";
           }
           else v=ptGet(mois,annee,row.id,sal.id,wk,di)||"0";
