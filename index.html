@@ -6789,6 +6789,7 @@ function RBILAN(){
 
   html+="</table>";
   wrap.innerHTML=html;
+  window._bilanLast={annee:annee,bilan:bilan,chIds:chIds,special:special,visibleToggleable:visibleToggleable,visibleDont:visibleDont,monthTotalsFiltered:monthTotalsFiltered,grandTotalFiltered:grandTotalFiltered,totalLabel:totalLabel};
 }
 
 function openBilanManuel(){
@@ -6863,69 +6864,35 @@ function csvLine(arr){
 }
 
 function exportBilanCSV(){
-  var annee=parseInt((document.getElementById("bilan-annee")||{}).value)||new Date().getFullYear();
+  window._bilanLast=null;
+  RBILAN(); // recalcule exactement comme à l'écran
+  var L=window._bilanLast;
+  if(!L){showToast("Aucune heure à exporter.");return;}
   var MOIS_NOMS=["","Janvier","F\u00e9vrier","Mars","Avril","Mai","Juin","Juillet","Ao\u00fbt","Septembre","Octobre","Novembre","D\u00e9cembre"];
-  var bilan={};
-  for(var mois=1;mois<=12;mois++){
-    var manX=D.bilanManuel&&D.bilanManuel[annee+"-"+mois];
-    if(manX){
-      Object.keys(manX.ch||{}).forEach(function(cid){
-        var hm=parseFloat(manX.ch[cid])||0;var chm=D.chantiers.find(function(c){return c.id===cid;});
-        if(hm<=0||!chm)return;
-        if(!bilan[chm.id])bilan[chm.id]={nom:(chm.ref?chm.ref+" - ":"")+chm.nom,totalH:0,byMonth:{}};
-        bilan[chm.id].totalH+=hm;bilan[chm.id].byMonth[mois]=(bilan[chm.id].byMonth[mois]||0)+hm;
-      });
-      continue;
-    }
-    var weeks=getWeeksOfMonth(mois,annee);
-    D.salaries.forEach(function(sal){
-      D.chantiers.forEach(function(ch){
-        weeks.forEach(function(wk){
-          getDatesOfWeek(wk,annee).forEach(function(dt,di){
-            var inM=(dt.getMonth()+1===mois&&dt.getFullYear()===annee);
-            if(!inM)return;
-            var raw=ptGet(mois,annee,"ch_"+ch.id,sal.id,wk,di);
-            var h=parseFloat(raw)||0;
-            if(!raw){
-              var assigned=getChantierHoursPerDay(sal.id,dt).find(function(e){return e.chId===ch.id;});
-              if(assigned)h=assigned.hours;
-              if(!h&&ch.ref==="9200"&&sal.isBureau&&di<5){h=di===4?6:7.25;}
-            }
-            if(h>0){
-              if(!bilan[ch.id])bilan[ch.id]={nom:(ch.ref?ch.ref+" - ":"")+ch.nom,totalH:0,byMonth:{}};
-              bilan[ch.id].totalH+=h;
-              bilan[ch.id].byMonth[mois]=(bilan[ch.id].byMonth[mois]||0)+h;
-            }
-          });
-        });
-      });
-    });
+  function clean(t){return String(t).replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\u21B3\uFE0F]/gu,"").replace(/\s+/g," ").trim();}
+  function itemRow(nom,it){
+    var row=[clean(nom)];
+    for(var m=1;m<=12;m++)row.push((it.byMonth[m]||0).toFixed(1));
+    row.push(it.totalH.toFixed(1));
+    return row;
   }
-  var lines=["BILAN HEURES CHANTIERS "+annee,""];
-  var hdr=["Chantier"];
+  var lines=["BILAN HEURES CHANTIERS "+L.annee+" (total : "+L.totalLabel+")",""];
+  var hdr=["Chantier / Rubrique"];
   for(var m2=1;m2<=12;m2++)hdr.push(MOIS_NOMS[m2]);
   hdr.push("Total ann\u00e9e");
   lines.push(csvLine(hdr));
-  Object.keys(bilan).sort(function(a,b){return bilan[b].totalH-bilan[a].totalH;}).forEach(function(chId){
-    var b=bilan[chId];
-    var row=[b.nom];
-    for(var mm2=1;mm2<=12;mm2++)row.push(b.byMonth[mm2]?b.byMonth[mm2].toFixed(1):"0");
-    row.push(b.totalH.toFixed(1));
-    lines.push(csvLine(row));
-  });
-  var totRow=["TOTAL"],totAll=0;
-  for(var mt=1;mt<=12;mt++){
-    var tm=0;Object.keys(bilan).forEach(function(k){tm+=bilan[k].byMonth[mt]||0;});
-    totAll+=tm;totRow.push(tm.toFixed(1));
-  }
-  totRow.push(totAll.toFixed(1));
-  lines.push(csvLine(totRow));
+  L.visibleToggleable.forEach(function(sk){lines.push(csvLine(itemRow(L.special[sk].nom,L.special[sk])));});
+  L.chIds.forEach(function(id){lines.push(csvLine(itemRow(L.bilan[id].nom,L.bilan[id])));});
+  L.visibleDont.forEach(function(sk){lines.push(csvLine(itemRow("dont "+L.special[sk].nom,L.special[sk])));});
+  var tot=["TOTAL ("+L.totalLabel+")"];
+  for(var mt=1;mt<=12;mt++)tot.push((L.monthTotalsFiltered[mt]||0).toFixed(1));
+  tot.push(L.grandTotalFiltered.toFixed(1));
+  lines.push(csvLine(tot));
   var blob=new Blob(["\uFEFF"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);
-  a.download="Bilan_heures_chantiers_"+annee+".csv";a.click();
+  a.download="Bilan_heures_chantiers_"+L.annee+".csv";a.click();
   showToast("\uD83D\uDCE5 Export t\u00e9l\u00e9charg\u00e9 !");
 }
-
 
 // ── MON POINTAGE (vue salarié, mois en cours, mobile-friendly) ──
 // Note: _salLockedId est déclaré AVANT le bloc QR code (ligne ~2962) pour éviter l'écrasement
