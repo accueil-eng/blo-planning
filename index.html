@@ -503,6 +503,7 @@ body.profile-salarie .crm{pointer-events:none!important;display:none!important}
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="bilan-inc-intemp" checked onchange="RBILAN()" style="cursor:pointer">Intempéries</label>
     </div>
     <button class="btn btn-p" onclick="exportBilanCSV()" style="background:#16a34a;border-color:#16a34a">📥 Export Excel</button>
+    <button class="btn" onclick="openBilanManuel()" style="background:#fffbeb;border-color:#f59e0b;color:#92400e;font-weight:600">✏️ Saisie manuelle d'un mois</button>
   </div>
   <div id="bilan-wrap" style="overflow-x:auto"></div>
 </div>
@@ -6596,8 +6597,31 @@ function RBILAN(){
     return sal.type==="apprenti";
   }
 
+  var manualMonths={};
   monthsList.forEach(function(mp){
     var mo=mp.mois,an=mp.annee;
+    var man=D.bilanManuel&&D.bilanManuel[an+"-"+mo];
+    if(man){
+      manualMonths[mo]=true;
+      var MANKEY="_manuel",MANNOM="\u270F\uFE0F Saisie manuelle";
+      Object.keys(man.ch||{}).forEach(function(cid){
+        var hm=parseFloat(man.ch[cid])||0;if(hm<=0)return;
+        var ch=D.chantiers.find(function(c){return c.id===cid;});if(!ch)return;
+        if(!bilan[ch.id])bilan[ch.id]={nom:(ch.ref?ch.ref+" - ":"")+ch.nom,color:ch.color,totalH:0,bySalarie:{},byMonth:{}};
+        bilan[ch.id].totalH+=hm;
+        if(!bilan[ch.id].bySalarie[MANKEY])bilan[ch.id].bySalarie[MANKEY]={nom:MANNOM,h:0};
+        bilan[ch.id].bySalarie[MANKEY].h+=hm;
+        bilan[ch.id].byMonth[mo]=(bilan[ch.id].byMonth[mo]||0)+hm;
+      });
+      Object.keys(man.special||{}).forEach(function(sk){
+        var hs=parseFloat(man.special[sk])||0;if(hs<=0||!special[sk])return;
+        special[sk].totalH+=hs;
+        if(!special[sk].bySalarie[MANKEY])special[sk].bySalarie[MANKEY]={nom:MANNOM,h:0};
+        special[sk].bySalarie[MANKEY].h+=hs;
+        special[sk].byMonth[mo]=(special[sk].byMonth[mo]||0)+hs;
+      });
+      return; // pas de calcul automatique pour ce mois
+    }
     var weeks=getWeeksOfMonth(mo,an);
     D.salaries.forEach(function(sal){
       // Chantiers
@@ -6675,7 +6699,7 @@ function RBILAN(){
   var html="<table style='border-collapse:collapse;font-size:11px;width:100%'>";
   html+="<tr>";
   html+="<th style='border:1px solid #cbd5e1;padding:6px 10px;background:#13201e;color:#fff;text-align:left;min-width:200px'>Chantier / Rubrique</th>";
-  for(var m=1;m<=12;m++)html+="<th style='border:1px solid #cbd5e1;padding:6px 6px;background:#13201e;color:#fff;text-align:center;min-width:50px'>"+MOIS_NOMS[m]+"</th>";
+  for(var m=1;m<=12;m++)html+="<th style='border:1px solid #cbd5e1;padding:6px 6px;background:"+(manualMonths[m]?"#b45309":"#13201e")+";color:#fff;text-align:center;min-width:50px'"+(manualMonths[m]?" title='Mois saisi manuellement'":"")+">"+MOIS_NOMS[m]+(manualMonths[m]?" \u270F\uFE0F":"")+"</th>";
   html+="<th style='border:1px solid #cbd5e1;padding:6px 10px;background:#7c3aed;color:#fff;text-align:center;font-weight:700'>Total ann\u00e9e</th>";
   html+="</tr>";
 
@@ -6767,6 +6791,61 @@ function RBILAN(){
   wrap.innerHTML=html;
 }
 
+function openBilanManuel(){
+  var existing=document.getElementById("bilan-man-modal");if(existing)existing.remove();
+  var annee=parseInt((document.getElementById("bilan-annee")||{}).value)||new Date().getFullYear();
+  var MN=["","Janvier","F\u00e9vrier","Mars","Avril","Mai","Juin","Juillet","Ao\u00fbt","Septembre","Octobre","Novembre","D\u00e9cembre"];
+  var modal=document.createElement("div");modal.id="bilan-man-modal";
+  modal.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+  var box=document.createElement("div");
+  box.style.cssText="background:#fff;border-radius:14px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 16px 48px rgba(0,0,0,.25)";
+  var h="<div style='font-weight:800;font-size:16px;margin-bottom:4px'>\u270F\uFE0F Saisie manuelle des heures chantiers</div>";
+  h+="<div style='font-size:11px;color:#6b7c79;margin-bottom:12px'>Les heures saisies <b>remplacent</b> le calcul automatique (Pointage) pour le mois choisi. Laisser vide ou 0 = aucune heure.</div>";
+  h+="<div style='display:flex;gap:8px;margin-bottom:12px'><select id='bm-mois' style='flex:1;height:34px;border:1px solid #c0cccb;border-radius:6px;padding:0 8px'>";
+  for(var m=1;m<=12;m++)h+="<option value='"+m+"'"+(m===1?" selected":"")+">"+MN[m]+"</option>";
+  h+="</select><b style='align-self:center'>"+annee+"</b></div>";
+  h+="<div id='bm-rows'></div>";
+  h+="<div style='display:flex;gap:8px;margin-top:14px'>";
+  h+="<button id='bm-save' style='flex:1;height:38px;background:#16a34a;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer'>\uD83D\uDCBE Enregistrer</button>";
+  h+="<button id='bm-clear' style='height:38px;padding:0 14px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:8px;font-weight:600;cursor:pointer'>Revenir au calcul auto</button>";
+  h+="<button id='bm-close' style='height:38px;padding:0 14px;background:#13201e;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer'>Fermer</button></div>";
+  box.innerHTML=h;modal.appendChild(box);document.body.appendChild(modal);
+  function fill(){
+    var mo=parseInt(document.getElementById("bm-mois").value);
+    var man=(D.bilanManuel&&D.bilanManuel[annee+"-"+mo])||{ch:{},special:{}};
+    var rows="";
+    var inp="style='width:80px;height:30px;border:1px solid #c0cccb;border-radius:6px;padding:0 8px;text-align:right'";
+    var specials=[["bureau","\uD83C\uDFE2 Bureau (9200)"],["depot","\uD83C\uDFE0 D\u00e9p\u00f4t (9300)"],["formation","\uD83D\uDCDA Formation"],["intemp","\uD83C\uDF27\uFE0F Intemp\u00e9ries"]];
+    rows+="<div style='font-size:11px;font-weight:700;color:#92400e;margin:4px 0'>Rubriques</div>";
+    specials.forEach(function(sp){
+      rows+="<div style='display:flex;justify-content:space-between;align-items:center;padding:3px 0'><span style='font-size:12px'>"+sp[1]+"</span><input type='number' step='0.25' min='0' data-sp='"+sp[0]+"' value='"+((man.special||{})[sp[0]]||"")+"' "+inp+"></div>";
+    });
+    rows+="<div style='font-size:11px;font-weight:700;color:#0891b2;margin:10px 0 4px'>Chantiers</div>";
+    D.chantiers.filter(function(c){return c.ref!=="9200"&&c.ref!=="9300";}).slice().sort(function(a,b){return String(a.ref||"").localeCompare(String(b.ref||""))||String(a.nom).localeCompare(String(b.nom));}).forEach(function(c){
+      rows+="<div style='display:flex;justify-content:space-between;align-items:center;padding:3px 0;gap:8px'><span style='font-size:12px'>"+(c.ref?c.ref+" - ":"")+String(c.nom).replace(/</g,"&lt;")+"</span><input type='number' step='0.25' min='0' data-ch='"+c.id+"' value='"+((man.ch||{})[c.id]||"")+"' "+inp+"></div>";
+    });
+    document.getElementById("bm-rows").innerHTML=rows;
+  }
+  document.getElementById("bm-mois").onchange=fill;fill();
+  document.getElementById("bm-close").onclick=function(){modal.remove();};
+  modal.onclick=function(e){if(e.target===modal)modal.remove();};
+  document.getElementById("bm-save").onclick=function(){
+    var mo=parseInt(document.getElementById("bm-mois").value);
+    var man={ch:{},special:{}},any=false;
+    document.querySelectorAll("#bm-rows input[data-ch]").forEach(function(i){var v=parseFloat(i.value);if(v>0){man.ch[i.getAttribute("data-ch")]=v;any=true;}});
+    document.querySelectorAll("#bm-rows input[data-sp]").forEach(function(i){var v=parseFloat(i.value);if(v>0){man.special[i.getAttribute("data-sp")]=v;any=true;}});
+    if(!D.bilanManuel)D.bilanManuel={};
+    if(any)D.bilanManuel[annee+"-"+mo]=man;else delete D.bilanManuel[annee+"-"+mo];
+    saveNow();RBILAN();showToast("\u2705 Saisie manuelle enregistr\u00e9e ("+MN[mo]+" "+annee+")");modal.remove();
+  };
+  document.getElementById("bm-clear").onclick=function(){
+    var mo=parseInt(document.getElementById("bm-mois").value);
+    if(!D.bilanManuel||!D.bilanManuel[annee+"-"+mo]){showToast("Aucune saisie manuelle pour ce mois.");return;}
+    if(!confirm("Supprimer la saisie manuelle de "+MN[mo]+" "+annee+" et revenir au calcul automatique ?"))return;
+    delete D.bilanManuel[annee+"-"+mo];saveNow();RBILAN();showToast("Retour au calcul automatique");modal.remove();
+  };
+}
+
 function toggleBilanDetail(chId){
   var row=document.getElementById("bilan-detail-"+chId);
   if(row)row.style.display=row.style.display==="none"?"table-row":"none";
@@ -6777,6 +6856,16 @@ function exportBilanCSV(){
   var MOIS_NOMS=["","Janvier","F\u00e9vrier","Mars","Avril","Mai","Juin","Juillet","Ao\u00fbt","Septembre","Octobre","Novembre","D\u00e9cembre"];
   var bilan={};
   for(var mois=1;mois<=12;mois++){
+    var manX=D.bilanManuel&&D.bilanManuel[annee+"-"+mois];
+    if(manX){
+      Object.keys(manX.ch||{}).forEach(function(cid){
+        var hm=parseFloat(manX.ch[cid])||0;var chm=D.chantiers.find(function(c){return c.id===cid;});
+        if(hm<=0||!chm)return;
+        if(!bilan[chm.id])bilan[chm.id]={nom:(chm.ref?chm.ref+" - ":"")+chm.nom,totalH:0,byMonth:{}};
+        bilan[chm.id].totalH+=hm;bilan[chm.id].byMonth[mois]=(bilan[chm.id].byMonth[mois]||0)+hm;
+      });
+      continue;
+    }
     var weeks=getWeeksOfMonth(mois,annee);
     D.salaries.forEach(function(sal){
       D.chantiers.forEach(function(ch){
