@@ -2910,10 +2910,7 @@ function printPointage(forcedFilterId){
       var cellVals=cols.map(function(c){
         if(isFerie(c.dt))return ""; // Jour férié : pas de valeur
         var v=ptGet(mois,annee,row.id,sal.id,c.wk,c.di);
-        if(!v&&(row.id==="trajet"||row.id==="transport")){
-          try{var _chZ=getChantierForSalDay(sal.id,c.dt);
-          if(_chZ){var _sg=getSiegeForSal(sal)===SIEGE_FONTEVRAUD?"fontevraud":"ecouflant";v=(_sg==="fontevraud"?_chZ.zoneFontevraud:_chZ.zoneEcouflant)||"";}}catch(ez){}
-        }
+        if(row.type==="zone_dd"){try{v=ptZoneValue(sal.id,c.dt,row.id,v);}catch(ez){}}
         if(row.type==="check"){
           // Panier auto : même logique que RPOINTAGE
           if(row.id==="panier"){try{v=ptPanierValue(sal.id,c.dt,v);}catch(ez){}}
@@ -7099,13 +7096,7 @@ function RPOINTAGE(){
           if(!inM0)continue;
           if(isFerie(dt2))continue; // Jour férié : non compté dans les totaux
           if(row.type==="zone_dd"){
-            var zv=ptGet(mois,annee,row.id,sal.id,wk,d);
-            // Auto-zone trajet et transport depuis le chantier si pas de valeur saisie
-            if(!zv&&(row.id==="trajet"||row.id==="transport")){
-              var _dtZ2=getDatesOfWeek(wk,annee)[d];
-              var _chZ2=getChantierForSalDay(sal.id,_dtZ2);
-              if(_chZ2){var _sgZ2=getSiegeForSal(sal)===SIEGE_FONTEVRAUD?"fontevraud":"ecouflant";zv=(_sgZ2==="fontevraud"?_chZ2.zoneFontevraud:_chZ2.zoneEcouflant)||"";}
-            }
+            var zv=ptZoneValue(sal.id,getDatesOfWeek(wk,annee)[d],row.id,ptGet(mois,annee,row.id,sal.id,wk,d));
             if(zv){totalMois+=1;zoneCounts[zv]=(zoneCounts[zv]||0)+1;}
           } else if(row.type==="rtt"){
             var storedRttM=ptGet(mois,annee,row.id,sal.id,wk,d);
@@ -7171,26 +7162,7 @@ function RPOINTAGE(){
             if(!inMz){
               html+="<td style='"+tdStyle()+"background:#f5f5f5'></td>";
             } else {
-              var zval=ptGet(mois,annee,row.id,sal.id,wk,di)||"";
-              // Auto-suggest zone trajet depuis le chantier affecté ce jour (indépendamment du véhicule)
-              var _absZoneDay=getAbsForSalDay(sal.id,getDatesOfWeek(wk,annee)[di]);
-              if(!zval&&row.id==="trajet"&&!_absZoneDay){
-                var dtZ=getDatesOfWeek(wk,annee)[di];
-                var chZ=getChantierForSalDay(sal.id,dtZ);
-                if(chZ){
-                  var siegeZ=getSiegeForSal(sal)===SIEGE_FONTEVRAUD?"fontevraud":"ecouflant";
-                  zval=(siegeZ==="fontevraud"?chZ.zoneFontevraud:chZ.zoneEcouflant)||"";
-                }
-              }
-              // Auto-suggest zone transport depuis le chantier (véhicule société)
-              if(!zval&&row.id==="transport"&&!_absZoneDay){
-                var dtZ=getDatesOfWeek(wk,annee)[di];
-                var chZ=getChantierForSalDay(sal.id,dtZ);
-                if(chZ){
-                  var siegeZ=getSiegeForSal(sal)===SIEGE_FONTEVRAUD?"fontevraud":"ecouflant";
-                  zval=(siegeZ==="fontevraud"?chZ.zoneFontevraud:chZ.zoneEcouflant)||"";
-                }
-              }
+              var zval=ptZoneValue(sal.id,getDatesOfWeek(wk,annee)[di],row.id,ptGet(mois,annee,row.id,sal.id,wk,di)||"");
               wkTotal+=(zval?1:0);
               var zopts="<option value=''></option>";
               ["Z1A","Z1B","Z2","Z3","Z4","Z5","Z6","Z7","Z8","Z9","Z10"].forEach(function(z){
@@ -7268,12 +7240,7 @@ function RPOINTAGE(){
           getDatesOfWeek(wk,annee).forEach(function(dt2,di2){
             var inMz2=(dt2.getMonth()+1===mois&&dt2.getFullYear()===annee);
             if(!inMz2)return;
-            var zv2=ptGet(mois,annee,row.id,sal.id,wk,di2);
-            // Auto-zone trajet et transport depuis le chantier si pas de valeur saisie
-            if(!zv2&&(row.id==="trajet"||row.id==="transport")){
-              var _chZ3=getChantierForSalDay(sal.id,dt2);
-              if(_chZ3){var _sg3=getSiegeForSal(sal)===SIEGE_FONTEVRAUD?"fontevraud":"ecouflant";zv2=(_sg3==="fontevraud"?_chZ3.zoneFontevraud:_chZ3.zoneEcouflant)||"";}
-            }
+            var zv2=ptZoneValue(sal.id,dt2,row.id,ptGet(mois,annee,row.id,sal.id,wk,di2));
             if(zv2)wkZones[zv2]=(wkZones[zv2]||0)+1;
           });
           var wkZStr=Object.keys(wkZones).sort().map(function(z){return zoneChip(z)+"<span style='font-size:9px;font-weight:700;color:#475569'>×"+wkZones[z]+"</span>";}).join(" ");
@@ -8133,10 +8100,7 @@ function buildPtTableHTML(sal,mo,an){
           total+=val==="1"?1:0;
         } else if(row.type==="zone_dd"){
           // Auto-zone trajet et transport depuis le chantier si pas de valeur saisie
-          if(!val&&(row.id==="trajet"||row.id==="transport")){
-            var _chZP=getChantierForSalDay(sal.id,dt);
-            if(_chZP){var _sgP=getSiegeForSal(sal)===SIEGE_FONTEVRAUD?"fontevraud":"ecouflant";val=(_sgP==="fontevraud"?_chZP.zoneFontevraud:_chZP.zoneEcouflant)||"";}
-          }
+          val=ptZoneValue(sal.id,dt,row.id,val);
           html+="<td>"+(val||"")+"</td>";
           total+=val?1:0;
         } else {
@@ -8388,6 +8352,22 @@ function shouldAutoPanier(salId,dt){
   if(isFerie(dt))return false; // Jour férié : pas de panier
   var dow=dt.getDay();
   return dow>=1&&dow<=5; // Jours ouvrés uniquement (1=lundi … 5=vendredi)
+}
+
+// Zone (trajet / transport) d'un jour — règle UNIQUE pour écran, totaux, impression et exports :
+// week-end et férié = rien ; sinon valeur saisie, ou zone du chantier affecté si rien saisi
+// (sauf jour d'absence).
+function ptZoneValue(salId,dt,rowId,stored){
+  var dow=dt.getDay();
+  if(dow<1||dow>5||isFerie(dt))return "";
+  if(stored)return stored;
+  if(rowId!=="trajet"&&rowId!=="transport")return "";
+  if(getAbsForSalDay(salId,dt))return "";
+  var ch=getChantierForSalDay(salId,dt);
+  if(!ch)return "";
+  var sal=D.salaries.find(function(x){return x.id===salId;});
+  var sg=(sal&&getSiegeForSal(sal)===SIEGE_FONTEVRAUD)?"fontevraud":"ecouflant";
+  return (sg==="fontevraud"?ch.zoneFontevraud:ch.zoneEcouflant)||"";
 }
 
 // Valeur du panier d'un jour ("1"/"0") — règle UNIQUE pour écran, totaux, impression et exports :
@@ -8661,7 +8641,10 @@ function exportPointageXLSX(){
             if(rawC){try{var cdExp=JSON.parse(rawC);v=cdExp.validated?(parseFloat(cdExp.h)||0).toFixed(2):"0";}catch(e){v="0";}}else v="0";
           }
           else if(row.type==="rtt"){var sr=ptGet(mois,annee,row.id,sal.id,wk,di);v=sr!==""?sr:(di<4?"0.5":"");}
-          else if(row.type==="zone_dd") v=ptGet(mois,annee,row.id,sal.id,wk,di)||"";
+          else if(row.type==="zone_dd"){
+            var inMz=(dt.getMonth()+1===mois&&dt.getFullYear()===annee);
+            v=inMz?ptZoneValue(sal.id,dt,row.id,ptGet(mois,annee,row.id,sal.id,wk,di)||""):"";
+          }
           else if(row.type==="check"){
             var rawCheck=ptGet(mois,annee,row.id,sal.id,wk,di);
             if(row.id==="panier"){
